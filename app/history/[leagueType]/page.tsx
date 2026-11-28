@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, type KeyboardEvent } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { HistoryData } from '../types';
@@ -9,17 +9,56 @@ import { AnnualStandings } from '../components/AnnualStandings';
 import { HeadToHead } from '../components/HeadToHead';
 import { AllTimeTable } from '../components/AllTimeTable';
 
+const TABS = [
+  { id: 'champions', label: 'Campeões', short: 'Campeões' },
+  { id: 'standings', label: 'Classificação', short: 'Classif.' },
+  { id: 'matchups', label: 'Confrontos', short: 'Confrontos' },
+  { id: 'alltime', label: 'All-Time', short: 'All-Time' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+
+const isTab = (v: string | null): v is TabId => TABS.some(t => t.id === v);
+
 export default function HistoryPage() {
   const params = useParams();
   const leagueType = params.leagueType as string;
-  
+
   const [historyData, setHistoryData] = useState<HistoryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'champions' | 'standings' | 'matchups' | 'alltime'>('champions');
+  const [attempt, setAttempt] = useState(0);
+  const [activeTab, setActiveTab] = useState<TabId>('champions');
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   // Validar leagueType
   const isValidLeagueType = ['redraft', 'dynasty'].includes(leagueType);
+
+  // Aba na URL (?tab=): permite link direto e sobrevive ao refresh.
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (isTab(t)) setActiveTab(t);
+  }, []);
+
+  const selectTab = (id: TabId) => {
+    setActiveTab(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', id);
+    window.history.replaceState(null, '', url);
+  };
+
+  const onTabKeyDown = (e: KeyboardEvent, index: number) => {
+    const last = TABS.length - 1;
+    const next =
+      e.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
+      : e.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
+      : e.key === 'Home' ? 0
+      : e.key === 'End' ? last
+      : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    selectTab(TABS[next].id);
+    tabRefs.current[TABS[next].id]?.focus();
+  };
 
   useEffect(() => {
     if (!isValidLeagueType) {
@@ -28,37 +67,42 @@ export default function HistoryPage() {
       return;
     }
 
+    const controller = new AbortController();
     const fetchHistory = async () => {
       try {
         setLoading(true);
-        const response = await fetch(`/api/history?leagueType=${leagueType}`);
-        
+        setError(null);
+        const response = await fetch(`/api/history?leagueType=${leagueType}`, { signal: controller.signal });
+
         if (!response.ok) {
-          const errorData = await response.json();
+          const errorData = await response.json().catch(() => ({}));
           throw new Error(errorData.error || 'Erro ao carregar histórico');
         }
-        
+
         const data: HistoryData = await response.json();
         setHistoryData(data);
-        
       } catch (err) {
+        if (controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Erro desconhecido');
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     fetchHistory();
-  }, [leagueType, isValidLeagueType]);
+    return () => controller.abort();
+  }, [leagueType, isValidLeagueType, attempt]);
 
-  // Loading State with Skeleton-like feel
   if (loading) {
     return (
-      <div className="container mx-auto px-4 py-8 animate-pulse">
-        <div className="h-8 bg-slate-800 w-1/3 mb-4 rounded"></div>
-        <div className="h-4 bg-slate-800 w-1/4 mb-8 rounded"></div>
-        <div className="space-y-4">
-           {[1, 2, 3].map(i => <div key={i} className="h-24 bg-slate-800 rounded-lg"></div>)}
+      <div role="status" aria-busy="true" className="container mx-auto max-w-5xl px-4 py-8">
+        <span className="sr-only">Carregando histórico…</span>
+        <div className="motion-safe:animate-pulse" aria-hidden="true">
+          <div className="h-8 bg-surface-hover w-1/3 mb-4 rounded"></div>
+          <div className="h-4 bg-surface-hover w-1/4 mb-8 rounded"></div>
+          <div className="space-y-4">
+            {[1, 2, 3].map(i => <div key={i} className="h-24 bg-surface-hover rounded-lg"></div>)}
+          </div>
         </div>
       </div>
     );
@@ -67,102 +111,106 @@ export default function HistoryPage() {
   if (error || !isValidLeagueType) {
     return (
       <div className="container mx-auto px-4 py-12 text-center">
-         <div className="bg-red-500/10 text-red-400 p-6 rounded-lg border border-red-500/20 max-w-lg mx-auto">
-            <h2 className="text-xl font-bold mb-2">Erro</h2>
-            <p>{error || 'Liga inválida'}</p>
-            <Link href="/" className="mt-4 inline-block text-sm bg-red-500/20 px-4 py-2 rounded hover:bg-red-500/30 transition-colors">
+        <div role="alert" className="bg-surface border border-danger/40 rounded-xl p-6 max-w-lg mx-auto">
+          <h1 className="text-lg font-bold text-danger mb-2">Não foi possível carregar o histórico</h1>
+          <p className="text-sm text-text-muted mb-4">{isValidLeagueType ? error : 'Esta liga não existe.'}</p>
+          <div className="flex flex-wrap justify-center gap-3">
+            {isValidLeagueType && (
+              <button
+                onClick={() => setAttempt(a => a + 1)}
+                className="min-h-11 rounded-lg bg-accent-solid px-5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+              >
+                Tentar de novo
+              </button>
+            )}
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-5 text-sm font-medium transition-colors hover:bg-surface-hover"
+            >
               Voltar para Home
             </Link>
-         </div>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
-       <div className="container mx-auto px-4 py-8 max-w-5xl">
-          
-          {/* Header */}
-          <div className="mb-8">
-             <Link href="/" className="text-xs font-medium text-slate-500 hover:text-slate-300 uppercase tracking-widest mb-2 inline-block">
-               ← Voltar
-             </Link>
-             <h1 className="text-3xl font-extrabold tracking-tight text-white mb-2">
-               Histórico: {leagueType === 'dynasty' ? 'TFL: Dynasty' : 'TFL: Classic'}
-             </h1>
-             <p className="text-slate-400 text-sm">
-               Hall da Fama, classificações anuais e matriz de rivalidades.
-             </p>
-          </div>
+    <div className="font-sans text-text">
+      <div className="container mx-auto px-4 py-8 max-w-5xl">
 
-          {/* Navigation Tabs */}
-          <div className="flex items-center space-x-1 mb-8 bg-slate-900/50 p-1 rounded-lg border border-slate-800 w-fit">
-             <button
-               onClick={() => setActiveTab('champions')}
-               className={`
-                 px-6 py-2 rounded-md text-sm font-medium transition-all duration-200
-                 ${activeTab === 'champions' 
-                   ? 'bg-slate-800 text-white shadow-sm ring-1 ring-white/10' 
-                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'}
-               `}
-             >
-               Campeões
-             </button>
-             <button
-               onClick={() => setActiveTab('standings')}
-               className={`
-                 px-6 py-2 rounded-md text-sm font-medium transition-all duration-200
-                 ${activeTab === 'standings' 
-                   ? 'bg-slate-800 text-white shadow-sm ring-1 ring-white/10' 
-                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'}
-               `}
-             >
-               Classificação
-             </button>
-             <button
-               onClick={() => setActiveTab('matchups')}
-               className={`
-                 px-6 py-2 rounded-md text-sm font-medium transition-all duration-200
-                 ${activeTab === 'matchups' 
-                   ? 'bg-slate-800 text-white shadow-sm ring-1 ring-white/10' 
-                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'}
-               `}
-             >
-               Confrontos
-             </button>
-             <button
-               onClick={() => setActiveTab('alltime')}
-               className={`
-                 px-6 py-2 rounded-md text-sm font-medium transition-all duration-200
-                 ${activeTab === 'alltime'
-                   ? 'bg-slate-800 text-white shadow-sm ring-1 ring-white/10'
-                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'}
-               `}
-             >
-               All-Time
-             </button>
-          </div>
+        {/* Header */}
+        <div className="mb-8">
+          <Link href="/" className="inline-flex min-h-11 items-center text-sm font-medium text-text-muted hover:text-text">
+            ← Voltar
+          </Link>
+          <h1 className="text-3xl font-extrabold tracking-tight text-text mb-2">
+            Histórico: {leagueType === 'dynasty' ? 'TFL: Dynasty' : 'TFL: Classic'}
+          </h1>
+          <p className="text-text-muted text-sm">
+            Hall da Fama, classificações anuais e matriz de rivalidades.
+          </p>
+        </div>
 
-          {/* Tab Content */}
-          <div className="animate-in fade-in zoom-in-95 duration-300">
-             {activeTab === 'champions' && historyData && (
-                <ChampionsList seasons={historyData.seasons} />
-             )}
+        {/* Navigation Tabs */}
+        <div
+          role="tablist"
+          aria-label="Seções do histórico"
+          className="flex items-center gap-1 mb-8 bg-surface p-1 rounded-lg border border-border w-fit max-w-full overflow-x-auto"
+        >
+          {TABS.map((tab, i) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={el => { tabRefs.current[tab.id] = el; }}
+                role="tab"
+                id={`tab-${tab.id}`}
+                aria-label={tab.label}
+                aria-selected={selected}
+                aria-controls={`panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => selectTab(tab.id)}
+                onKeyDown={e => onTabKeyDown(e, i)}
+                className={`min-h-11 shrink-0 px-2 text-[13px] sm:px-6 sm:text-sm rounded-md font-medium transition-colors ${
+                  selected
+                    ? 'bg-accent-solid text-white shadow-sm'
+                    : 'text-text-muted hover:text-text hover:bg-surface-hover'
+                }`}
+              >
+                <span className="sm:hidden">{tab.short}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
-             {activeTab === 'standings' && historyData && (
-                <AnnualStandings seasons={historyData.seasons} />
-             )}
+        {/* Tab Content */}
+        <div
+          role="tabpanel"
+          id={`panel-${activeTab}`}
+          aria-labelledby={`tab-${activeTab}`}
+          tabIndex={0}
+          className="motion-safe:animate-in motion-safe:fade-in duration-300"
+        >
+          {activeTab === 'champions' && historyData && (
+            <ChampionsList seasons={historyData.seasons} matches={historyData.matches} />
+          )}
 
-             {activeTab === 'matchups' && historyData && (
-                <HeadToHead matches={historyData.matches || []} />
-             )}
+          {activeTab === 'standings' && historyData && (
+            <AnnualStandings seasons={historyData.seasons} />
+          )}
 
-             {activeTab === 'alltime' && historyData && (
-                <AllTimeTable rows={historyData.allTime || []} leagueType={leagueType} />
-             )}
-          </div>
+          {activeTab === 'matchups' && historyData && (
+            <HeadToHead matches={historyData.matches || []} />
+          )}
 
-       </div>
+          {activeTab === 'alltime' && historyData && (
+            <AllTimeTable rows={historyData.allTime || []} leagueType={leagueType} />
+          )}
+        </div>
+
+      </div>
     </div>
   );
 }

@@ -1,162 +1,97 @@
 import Image from 'next/image';
-
-// Importar tipos necessários
-interface Team {
-  rank: number;
-  rosterId: number;
-  ownerId: string;
-  displayName: string;
-  avatarUrl?: string;
-  wins: number;
-  losses: number;
-  ties: number;
-  pointsFor: number;
-  pointsAgainst: number;
-}
-
-interface Pair {
-  home: Team;
-  away: Team;
-  status?: 'scheduled' | 'in_progress' | 'final';
-}
+import { CheckCircleIcon } from '@heroicons/react/24/solid';
+import type { Pair } from '@/lib/matchups';
+import type { Team } from '@/lib/sleeper';
 
 interface MatchupCardProps {
   pair: Pair;
-  index: number;
-  showStats?: boolean;
 }
 
-export default function MatchupCard({ pair, index }: MatchupCardProps) {
-  // Determinar vencedor
-  const homeWin = pair.home.pointsFor > pair.away.pointsFor;
-  const awayWin = pair.away.pointsFor > pair.home.pointsFor;
-  
-  // Se pointsFor for 0 para ambos, provavelmente o jogo não começou ou é projeção futura sem pontos
-  // Se 'status' vier da API, usamos ele. Se não, usamos inferência de pontos.
-  const status = pair.status || (pair.home.pointsFor > 0 || pair.away.pointsFor > 0 ? 'in_progress' : 'scheduled');
-  const hasStarted = status === 'in_progress' || status === 'final';
-  
-  // Texto do badge
-  let statusText = 'Agendado';
-  let statusColor = 'bg-surface-hover text-text-muted'; // Neutral
-  
-  if (status === 'final') {
-    statusText = 'Finalizado';
-    statusColor = 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20';
-  } else if (status === 'in_progress') {
-    statusText = 'Em andamento';
-    statusColor = 'bg-amber-500/10 text-amber-500 border border-amber-500/20';
-  }
+const STATUS = {
+  final: { text: 'Final', className: 'border border-border text-text-muted' },
+  in_progress: { text: 'Em andamento', className: 'border border-border text-success' },
+  scheduled: { text: 'Agendado', className: 'border border-border text-text-muted' },
+} as const;
+
+function TeamColumn({ team, status, isWinner, isLoser }: {
+  team: Team;
+  status: 'scheduled' | 'in_progress' | 'final';
+  isWinner: boolean;
+  isLoser: boolean;
+}) {
+  const isBye = team.ownerId === 'bye';
+  const hasScore = !isBye && status !== 'scheduled';
+  const avatarClass = `h-12 w-12 rounded-full border-2 border-border ${isLoser ? 'opacity-50 grayscale' : ''}`;
 
   return (
-    <div className="bg-surface rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow border border-border">
-      {/* Header do Card - Identificação do Jogo */}
-      <div className="bg-surface-hover/50 px-4 py-2 border-b border-border flex justify-between items-center">
-        <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-          Matchup {index + 1}
-        </span>
-        <span className={`text-xs font-medium px-2 py-0.5 rounded ${statusColor}`}>
-           {statusText}
-        </span>
-      </div>
-
-      <div className="p-4">
-        {/* Usando Grid para garantir distribuição simétrica e evitar que o placar empurre os times incorretamente */}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-          
-          {/* TIME DA CASA (HOME) - Esquerda */}
-          <div className={`flex flex-col items-center min-w-0 ${status === 'final' && awayWin ? 'opacity-40 grayscale transition-all' : 'opacity-100'}`}>
-            <div className="relative mb-2 shrink-0">
-               {pair.home.avatarUrl ? (
-                <Image 
-                  src={pair.home.avatarUrl} 
-                  alt={pair.home.displayName} 
-                  width={48}
-                  height={48}
-                  className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-border object-cover"
-                />
-               ) : (
-                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-surface-hover flex items-center justify-center border-2 border-border text-text font-bold text-base sm:text-lg">
-                  {pair.home.displayName.charAt(0)}
-                </div>
-               )}
-               <span className="absolute -bottom-1 -right-1 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full bg-surface border border-border text-[9px] sm:text-[10px] font-bold text-text-muted">
-                 {pair.home.rank}
-               </span>
-            </div>
-            
-            <div className="text-center w-full px-0.5 flex flex-col justify-center h-9 sm:h-10">
-              <h3 className="text-xs sm:text-sm font-bold text-text leading-tight line-clamp-2 break-words" title={pair.home.displayName}>
-                {pair.home.displayName}
-              </h3>
-              <p className="text-[9px] sm:text-[10px] text-text-muted uppercase tracking-wide mt-0.5">
-                {pair.home.wins}-{pair.home.losses}
-              </p>
-            </div>
-          </div>
-
-          {/* PLACAR CENTRAL */}
-          <div className="flex flex-col items-center px-1 sm:px-2 shrink-0">
-            {hasStarted ? (
-              <div className="flex flex-col sm:flex-row items-center sm:space-x-2">
-                <span className={`text-lg sm:text-xl font-bold tracking-tight ${status === 'final' && homeWin ? 'text-text' : status === 'final' ? 'text-text-muted' : 'text-text'}`}>
-                  {pair.home.pointsFor.toFixed(2)}
-                </span>
-                <span className="text-[10px] sm:text-xs text-text-muted font-medium my-0.5 sm:my-0">VS</span>
-                <span className={`text-lg sm:text-xl font-bold tracking-tight ${status === 'final' && awayWin ? 'text-text' : status === 'final' ? 'text-text-muted' : 'text-text'}`}>
-                  {pair.away.pointsFor.toFixed(2)}
-                </span>
-              </div>
-            ) : (
-               <div className="flex flex-col items-center">
-                 <span className="text-sm font-bold text-text-muted/50">VS</span>
-                 <span className="text-[10px] text-text-muted/50">0.00 - 0.00</span>
-               </div>
-            )}
-          </div>
-
-          {/* TIME VISITANTE (AWAY) - Direita */}
-          <div className={`flex flex-col items-center min-w-0 ${status === 'final' && homeWin ? 'opacity-40 grayscale transition-all' : 'opacity-100'}`}>
-            <div className="relative mb-2 shrink-0">
-               {pair.away.avatarUrl ? (
-                <Image 
-                  src={pair.away.avatarUrl} 
-                  alt={pair.away.displayName} 
-                  width={48}
-                  height={48}
-                  className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-border object-cover"
-                />
-               ) : (
-                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-surface-hover flex items-center justify-center border-2 border-border text-text font-bold text-base sm:text-lg">
-                  {pair.away.displayName.charAt(0)}
-                </div>
-               )}
-               <span className="absolute -bottom-1 -left-1 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full bg-surface border border-border text-[9px] sm:text-[10px] font-bold text-text-muted">
-                 {pair.away.rank}
-               </span>
-            </div>
-            
-            <div className="text-center w-full px-0.5 flex flex-col justify-center h-9 sm:h-10">
-              <h3 className="text-xs sm:text-sm font-bold text-text leading-tight line-clamp-2 break-words" title={pair.away.displayName}>
-                {pair.away.displayName}
-              </h3>
-              <p className="text-[9px] sm:text-[10px] text-text-muted uppercase tracking-wide mt-0.5">
-                {pair.away.wins}-{pair.away.losses}
-              </p>
-            </div>
-          </div>
-
-        </div>
-      </div>
-      
-      {/* Footer com indicação de vitória */}
-      {status === 'final' && (homeWin || awayWin) && (
-        <div className={`h-1 w-full ${homeWin ? 'bg-gradient-to-r from-accent to-transparent' : 'bg-gradient-to-l from-accent to-transparent'}`}>
+    <div className="flex min-w-0 flex-col items-center text-center">
+      {team.avatarUrl ? (
+        <Image src={team.avatarUrl} alt="" width={48} height={48} className={`${avatarClass} object-cover`} />
+      ) : (
+        <div className={`${avatarClass} flex items-center justify-center bg-surface-hover text-lg font-bold text-text`} aria-hidden="true">
+          {team.displayName.charAt(0)}
         </div>
       )}
-      {status === 'in_progress' && (
-        <div className="h-1 w-full bg-amber-500/50 animate-pulse"></div>
+
+      <h3
+        className={`mt-2 flex min-h-[2.5rem] w-full items-center justify-center gap-1 text-sm leading-tight ${isWinner ? 'font-bold text-text' : 'font-semibold text-text-muted'}`}
+        title={team.displayName}
+      >
+        <span className="line-clamp-2 break-words">{team.displayName}</span>
+        {isWinner && (
+          <>
+            <CheckCircleIcon className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+            <span className="sr-only">Vencedor</span>
+          </>
+        )}
+      </h3>
+
+      {!isBye && (
+        <p className="mt-0.5 text-xs tabular-nums text-text-muted">
+          <span className="sr-only">Posição </span>#{team.rank}
+          <span aria-hidden="true"> · </span>
+          <span className="sr-only">, campanha </span>
+          {team.wins}-{team.losses}{team.ties > 0 ? `-${team.ties}` : ''}
+        </p>
       )}
+
+      <p className={`mt-2 text-2xl font-bold tabular-nums sm:text-3xl ${isWinner || status === 'in_progress' ? 'text-text' : 'text-text-muted'}`}>
+        {hasScore ? team.pointsFor.toFixed(2) : '—'}
+      </p>
     </div>
+  );
+}
+
+export default function MatchupCard({ pair }: MatchupCardProps) {
+  const { home, away } = pair;
+  const isBye = away.ownerId === 'bye';
+  // Sem status da API, qualquer ponto conta como em andamento (nunca coroa vencedor)
+  const status = pair.status || (home.pointsFor > 0 || away.pointsFor > 0 ? 'in_progress' : 'scheduled');
+  const isFinal = status === 'final' && !isBye;
+  const homeWin = isFinal && home.pointsFor > away.pointsFor;
+  const awayWin = isFinal && away.pointsFor > home.pointsFor;
+  const margin = Math.abs(home.pointsFor - away.pointsFor);
+  const badge = isBye ? { text: 'Folga', className: STATUS.scheduled.className } : STATUS[status];
+
+  return (
+    <article className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+      <div className="flex items-center justify-between border-b border-border px-4 py-2">
+        <span className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium ${badge.className}`}>
+          {status === 'in_progress' && !isBye && (
+            <span className="h-1.5 w-1.5 rounded-full bg-success motion-safe:animate-pulse" aria-hidden="true" />
+          )}
+          {badge.text}
+        </span>
+        {status !== 'scheduled' && !isBye && margin > 0 && (
+          <span className="text-xs tabular-nums text-text-muted">Diferença {margin.toFixed(2)}</span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 p-4">
+        <TeamColumn team={home} status={status} isWinner={homeWin} isLoser={awayWin} />
+        <span className="pt-3 text-sm font-medium text-text-muted" aria-hidden="true">×</span>
+        <TeamColumn team={away} status={status} isWinner={awayWin} isLoser={homeWin} />
+      </div>
+    </article>
   );
 }

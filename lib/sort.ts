@@ -38,6 +38,23 @@ export function getLeagueType(leagueId: string): 'redraft' | 'dynasty' {
   }
 }
 
+// Nome de exibição da liga; fora da lista configurada, usa o final do ID
+export function getLeagueName(leagueId: string): string {
+  try {
+    const cfg = getLeagueConfig();
+    const h = cfg.historical;
+    if (leagueId === cfg.redraft) return 'TFL: Classic';
+    if (leagueId === cfg.dynasty) return 'TFL: Dynasty';
+    for (const year of [2022, 2023, 2024] as const) {
+      if (leagueId === h.redraft[year]) return `TFL: Classic ${year}`;
+    }
+    if (leagueId === h.dynasty[2024]) return 'TFL: Dynasty 2024';
+  } catch {
+    // config indisponível: usa o fallback abaixo
+  }
+  return `Liga ${leagueId.slice(-6)}`;
+}
+
 // Função para calcular Win% = (wins + 0.5*ties) / (wins+losses+ties)
 function calculateWinPercentage(wins: number, losses: number, ties: number): number {
   const totalGames = wins + losses + ties;

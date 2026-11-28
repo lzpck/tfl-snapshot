@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchLeagueData, mapSleeperDataToTeams, Team, getCacheConfig, isInSeason, fetchNFLState } from '@/lib/sleeper';
-import { applyRankings, applySleeperDefaultRankings, applyPointsRaceRankings, getLeagueType } from '@/lib/sort';
+import { applyRankings, applySleeperDefaultRankings, applyPointsRaceRankings, getLeagueType, getLeagueName } from '@/lib/sort';
 
 // Forçar rota dinâmica para evitar problemas de renderização estática
 export const dynamic = 'force-dynamic';
@@ -8,6 +8,8 @@ export const dynamic = 'force-dynamic';
 // Interface para resposta da API
 interface StandingsResponse {
   leagueId: string;
+  leagueName: string;
+  leagueType: 'redraft' | 'dynasty';
   season: string;
   week: number;
   teams: Team[];
@@ -78,6 +80,8 @@ export async function GET(request: NextRequest) {
     // Montar resposta usando a semana atual do estado da NFL
     const response: StandingsResponse = {
       leagueId: league.league_id,
+      leagueName: getLeagueName(leagueId),
+      leagueType,
       season: league.season,
       week: nflState.display_week, // Usa a semana atual da NFL
       teams

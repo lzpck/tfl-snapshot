@@ -81,3 +81,5 @@ storybook-static/
 test-results/
 playwright-report/
 playwright/.cache/
+# Histórico de críticas de design (Impeccable)
+.impeccable/
