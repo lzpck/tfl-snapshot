@@ -141,9 +141,12 @@ export function validateEnvironment(): { leagues: LeagueConfig; app: AppConfig }
     const leagues = validateLeagueConfig();
     const app = validateAppConfig();
     
-    console.log('✅ Validação das variáveis de ambiente concluída com sucesso');
-    console.log(`📊 Ligas configuradas: Redraft (${leagues.redraft}), Dynasty (${leagues.dynasty})`);
-    console.log(`⚙️ Ambiente: ${app.nodeEnv}, Cache: ${app.cache.enabled ? 'habilitado' : 'desabilitado'}`);
+    // Só no servidor: no cliente isso exporia os IDs das ligas no console do navegador
+    if (typeof window === 'undefined') {
+      console.log('✅ Validação das variáveis de ambiente concluída com sucesso');
+      console.log(`📊 Ligas configuradas: Redraft (${leagues.redraft}), Dynasty (${leagues.dynasty})`);
+      console.log(`⚙️ Ambiente: ${app.nodeEnv}, Cache: ${app.cache.enabled ? 'habilitado' : 'desabilitado'}`);
+    }
     
     return { leagues, app };
   } catch (error) {

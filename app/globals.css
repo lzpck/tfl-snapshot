@@ -26,6 +26,15 @@ body {
   --accent-hover: #2563eb; /* blue-600 */
   --border: #e2e8f0; /* slate-200 */
   --border-muted: #f1f5f9; /* slate-100 */
+  /* Fundo sólido com texto branco: blue-600 = 5.2:1 (blue-500 dava 3.7:1) */
+  --accent-solid: #2563eb;
+  --accent-text: #2563eb; /* texto azul sobre --surface: 5.2:1 */
+  /* Status e posições do pódio (≥4.5:1 sobre --surface) */
+  --success: #047857; /* emerald-700 */
+  --danger: #be123c; /* rose-700 */
+  --rank-gold: #a16207; /* yellow-700 */
+  --rank-silver: #475569; /* slate-600 */
+  --rank-bronze: #b45309; /* amber-700 */
 }
 
 /* Tema Dark (Premium Slate - Baseado no Histórico) */
@@ -39,6 +48,27 @@ body {
   --accent-hover: #60a5fa; /* blue-400 */
   --border: #1e293b; /* slate-800 */
   --border-muted: #0f172a; /* slate-900 */
+  --accent-solid: #2563eb;
+  --accent-text: #60a5fa; /* blue-400 sobre slate-900: 6.9:1 */
+  --success: #34d399; /* emerald-400 */
+  --danger: #fb7185; /* rose-400 */
+  --rank-gold: #facc15; /* yellow-400 */
+  --rank-silver: #cbd5e1; /* slate-300 */
+  --rank-bronze: #f59e0b; /* amber-500 */
+}
+
+/* Números alinhados em colunas e foco visível, para toda a app */
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 /* Aplicar cores ao body */

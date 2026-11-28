@@ -43,7 +43,7 @@ export default function Header() {
                   href={`/standings/${currentLeagueId}`}
                   className={`px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 ${
                     isStandings
-                      ? 'bg-accent text-white shadow-sm'
+                      ? 'bg-accent-solid text-white shadow-sm'
                       : 'text-text-muted hover:text-text hover:bg-surface-hover'
                   }`}
                 >
@@ -53,7 +53,7 @@ export default function Header() {
                   href={`/matchups/${currentLeagueId}`}
                   className={`px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 ${
                     isMatchups
-                      ? 'bg-accent text-white shadow-sm'
+                      ? 'bg-accent-solid text-white shadow-sm'
                       : 'text-text-muted hover:text-text hover:bg-surface-hover'
                   }`}
                 >
