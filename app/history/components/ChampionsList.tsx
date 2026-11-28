@@ -1,16 +1,19 @@
 'use client';
 
-import { useState } from 'react';
-import { SeasonData } from '../types';
+import { useState, useMemo } from 'react';
+import { SeasonData, HistoricalMatch } from '../types';
+import { buildTrivia } from '@/lib/leagueTrivia';
 import { ChevronDownIcon, TrophyIcon } from '@heroicons/react/24/solid';
 import { UserCircleIcon } from '@heroicons/react/24/outline';
 import Image from 'next/image';
 
 interface ChampionsListProps {
   seasons: SeasonData[];
+  matches?: HistoricalMatch[];
 }
 
-export function ChampionsList({ seasons }: ChampionsListProps) {
+export function ChampionsList({ seasons, matches = [] }: ChampionsListProps) {
+  const trivia = useMemo(() => buildTrivia(seasons, matches), [seasons, matches]);
   const [expandedYear, setExpandedYear] = useState<string | null>(seasons.length > 0 ? seasons[0].year : null);
 
   const toggleYear = (year: string) => {
@@ -23,26 +26,19 @@ export function ChampionsList({ seasons }: ChampionsListProps) {
 
   return (
     <div className="space-y-4">
-      {/* Filters Header - Visual Only based on image */}
-      <div className="flex items-center justify-between bg-slate-800/50 p-2 rounded-lg border border-slate-700/50 mb-6">
-        <div className="flex gap-2">
-          <button className="px-4 py-1.5 text-xs font-semibold bg-slate-700 text-white rounded-md shadow-sm border border-slate-600">
-            Todos
-          </button>
-          <button className="px-4 py-1.5 text-xs font-medium text-slate-400 hover:text-white transition-colors">
-            Últimos 5 Anos
-          </button>
-        </div>
-        <div className="flex items-center gap-2 px-3 text-xs text-slate-400 cursor-pointer hover:text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m3 16 4 4 4-4"/>
-            <path d="M7 20V4"/>
-            <path d="m21 8-4-4-4 4"/>
-            <path d="M17 4v16"/>
-          </svg>
-          Mais Recentes
-        </div>
-      </div>
+      {trivia.length > 0 && (
+        <section aria-labelledby="recordes" className="mb-8">
+          <h2 id="recordes" className="mb-3 text-lg font-bold text-text">Livro de recordes</h2>
+          <dl className="divide-y divide-border rounded-xl border border-border bg-surface">
+            {trivia.map(t => (
+              <div key={t.label} className="grid gap-1 px-4 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4 sm:px-6">
+                <dt className="text-sm font-semibold text-gold">{t.label}</dt>
+                <dd className="text-sm text-text">{t.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       {seasons.map((season) => {
         const isExpanded = expandedYear === season.year;
@@ -53,7 +49,7 @@ export function ChampionsList({ seasons }: ChampionsListProps) {
 
         // Stats calculation
         const totalGames = champion.wins + champion.losses + champion.ties;
-        const winPct = totalGames > 0 ? Math.round((champion.wins / totalGames) * 100) : 0;
+        const winPct = totalGames > 0 ? Math.round(((champion.wins + champion.ties * 0.5) / totalGames) * 100) : 0;
         
         // Runner up stats for comparison
         const runnerUpPoints = runnerUp?.pointsFor || 0;
@@ -67,68 +63,79 @@ export function ChampionsList({ seasons }: ChampionsListProps) {
           <div 
             key={season.year}
             className={`
-              w-full bg-slate-900 border transition-all duration-300 overflow-hidden relative
-              ${isExpanded ? 'rounded-xl border-amber-500/30 ring-1 ring-amber-500/10' : 'rounded-lg border-slate-800 hover:border-slate-700'}
+              w-full bg-surface border transition-all duration-300 overflow-hidden relative
+              ${isExpanded ? 'rounded-xl border-gold/40' : 'rounded-lg border-border hover:border-border'}
             `}
           >
             {/* Header / Summary View */}
-            <div 
+            <h2 className="m-0">
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              aria-controls={`season-${season.year}`}
               onClick={() => toggleYear(season.year)}
               className={`
-                px-6 py-5 flex items-center cursor-pointer select-none
-                ${isExpanded ? 'border-b border-slate-800 bg-slate-900' : 'bg-slate-900 hover:bg-slate-800/50'}
+                w-full text-left px-4 sm:px-6 py-5 flex items-center select-none
+                ${isExpanded ? 'border-b border-border bg-surface' : 'bg-surface hover:bg-surface-hover/50'}
               `}
             >
               {/* Year */}
-              <div className={`text-3xl font-bold tracking-tight mr-8 ${isExpanded ? 'text-amber-500' : 'text-slate-500'}`}>
+              <div className={`text-2xl sm:text-3xl font-bold tracking-tight mr-4 sm:mr-8 ${isExpanded ? 'text-gold' : 'text-text-muted'}`}>
                 {season.year}
               </div>
 
               {/* Champion Mini Info */}
-              <div className="flex items-center flex-1">
+              <div className="flex items-center flex-1 min-w-0">
                 <div className="relative mr-4">
                    {champion.avatar ? (
                       <Image 
                         src={champion.avatar} 
-                        alt={champion.displayName} 
+                        alt="" 
                         width={48} 
                         height={48} 
-                        className="w-10 h-10 rounded-full border-2 border-slate-700 object-cover"
+                        className="w-10 h-10 rounded-full border-2 border-border object-cover"
                       />
                    ) : (
-                      <div className="w-10 h-10 rounded-full bg-slate-800 border-2 border-slate-700 flex items-center justify-center">
-                        <UserCircleIcon className="w-6 h-6 text-slate-500" />
+                      <div className="w-10 h-10 rounded-full bg-surface-hover border-2 border-border flex items-center justify-center">
+                        <UserCircleIcon className="w-6 h-6 text-text-muted" />
                       </div>
                    )}
-                   <div className="absolute -bottom-1 -right-1 bg-amber-500 p-0.5 rounded-full border-2 border-slate-900">
-                     <TrophyIcon className="w-3 h-3 text-slate-900" />
+                   <div className="absolute -bottom-1 -right-1 bg-gold p-0.5 rounded-full border-2 border-surface">
+                     <TrophyIcon className="w-3 h-3 text-surface" />
                    </div>
                 </div>
                 <div>
-                  <h3 className={`font-bold text-lg leading-tight ${isExpanded ? 'text-amber-500' : 'text-slate-200'}`}>
+                  <span className={`block truncate font-bold text-lg leading-tight ${isExpanded ? 'text-gold' : 'text-text'}`}>
                     {champion.displayName}
-                  </h3>
-                  <div className="text-sm text-slate-500 flex items-center gap-2">
+                  </span>
+                  <div className="text-sm text-text-muted flex items-center gap-2">
                      <span className="font-medium">{champion.wins} Vitórias</span>
-                     <span className="w-1 h-1 bg-slate-600 rounded-full"></span>
+                     <span className="w-1 h-1 bg-text-muted rounded-full"></span>
                      <span>{champion.pointsFor?.toFixed(0) || 0} pts</span>
+                     {champion.wins < champion.losses && (
+                       <>
+                         <span className="w-1 h-1 bg-text-muted rounded-full"></span>
+                         <span className="text-gold font-medium">campanha negativa</span>
+                       </>
+                     )}
                   </div>
                 </div>
               </div>
 
               {/* Chevron */}
               <ChevronDownIcon 
-                className={`w-5 h-5 text-slate-500 transition-transform duration-300 ${isExpanded ? 'rotate-180 text-amber-500' : ''}`} 
+                className={`w-5 h-5 text-text-muted transition-transform duration-300 ${isExpanded ? 'rotate-180 text-gold' : ''}`} 
               />
-            </div>
+            </button>
+            </h2>
 
             {/* Expanded Content */}
             {isExpanded && (
-              <div className="p-6 bg-slate-900/50 animate-in fade-in slide-in-from-top-2 duration-300">
+              <div id={`season-${season.year}`} className="p-4 sm:p-6 bg-surface motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 duration-300">
                 <div className="mb-4 flex items-center gap-3">
-                   <div className="px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-full flex items-center gap-1.5">
-                     <TrophyIcon className="w-3.5 h-3.5 text-amber-500" />
-                     <span className="text-xs font-bold text-amber-500 uppercase tracking-wide">
+                   <div className="px-3 py-1 bg-gold/10 border border-gold/30 rounded-full flex items-center gap-1.5">
+                     <TrophyIcon className="w-3.5 h-3.5 text-gold" />
+                     <span className="text-xs font-bold text-gold uppercase tracking-wide">
                         {season.year} Campeão
                      </span>
                    </div>
@@ -136,34 +143,30 @@ export function ChampionsList({ seasons }: ChampionsListProps) {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* Left Column: Stats Box */}
-                  <div className="relative rounded-xl border border-slate-700/50 bg-slate-800/30 p-6 overflow-hidden">
-                    {/* Watermark Crown */}
-                    <div className="absolute -right-4 -top-4 opacity-[0.03] pointer-events-none">
-                       <TrophyIcon className="w-48 h-48 text-white" />
-                    </div>
+                  <div className="relative rounded-xl border border-border bg-surface-hover/50 p-6 overflow-hidden">
 
                     <div className="relative z-10">
-                      <h4 className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider mb-6">
-                         <TrophyIcon className="w-4 h-4 text-amber-500" />
+                      <h3 className="flex items-center gap-2 text-xs font-bold text-text-muted uppercase tracking-wider mb-6">
+                         <TrophyIcon className="w-4 h-4 text-gold" />
                          Estatísticas do Título
-                      </h4>
+                      </h3>
 
                       <div className="grid grid-cols-2 gap-y-6 gap-x-4">
                          <div>
-                           <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1">Recorde (Reg.)</p>
-                           <p className="text-2xl font-bold text-white tracking-tight">{champion.wins}-{champion.losses}</p>
+                           <p className="text-xs uppercase tracking-wider text-text-muted font-bold mb-1">Recorde (Reg.)</p>
+                           <p className="text-2xl font-bold text-text tracking-tight">{champion.wins}-{champion.losses}</p>
                          </div>
                          <div>
-                           <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1">Pontos Totais</p>
-                           <p className="text-2xl font-bold text-amber-400 tracking-tight">{champion.pointsFor?.toFixed(1)}</p>
+                           <p className="text-xs uppercase tracking-wider text-text-muted font-bold mb-1">Pontos Totais</p>
+                           <p className="text-2xl font-bold text-gold tracking-tight">{champion.pointsFor?.toFixed(1)}</p>
                          </div>
                          <div>
-                           <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1">Classificação</p>
-                           <p className="text-2xl font-bold text-white tracking-tight">#{champion.seed || '-'}</p>
+                           <p className="text-xs uppercase tracking-wider text-text-muted font-bold mb-1">Classificação</p>
+                           <p className="text-2xl font-bold text-text tracking-tight">#{champion.seed || '-'}</p>
                          </div>
                          <div>
-                           <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-1">Aproveitamento</p>
-                           <p className="text-2xl font-bold text-white tracking-tight">{winPct}%</p>
+                           <p className="text-xs uppercase tracking-wider text-text-muted font-bold mb-1">Aproveitamento</p>
+                           <p className="text-2xl font-bold text-text tracking-tight">{winPct}%</p>
                          </div>
                       </div>
                     </div>
@@ -171,11 +174,11 @@ export function ChampionsList({ seasons }: ChampionsListProps) {
 
                   {/* Right Column: Runner Up & Comparison */}
                   {runnerUp && (
-                    <div className="rounded-xl border border-slate-700/50 bg-slate-800/30 p-6">
-                      <h4 className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider mb-6">
-                         <div className="w-4 h-4 rounded-full border border-slate-500 flex items-center justify-center text-[10px] text-slate-400">2</div>
+                    <div className="rounded-xl border border-border bg-surface-hover/50 p-6">
+                      <h3 className="flex items-center gap-2 text-xs font-bold text-text-muted uppercase tracking-wider mb-6">
+                         <div className="w-4 h-4 rounded-full border border-text-muted flex items-center justify-center text-xs text-text-muted">2</div>
                          Vice-Campeão
-                      </h4>
+                      </h3>
 
                       <div className="flex items-center gap-4 mb-6">
                          {runnerUp.avatar ? (
@@ -184,37 +187,37 @@ export function ChampionsList({ seasons }: ChampionsListProps) {
                               alt={runnerUp.displayName} 
                               width={48} 
                               height={48} 
-                              className="w-12 h-12 rounded-full border-2 border-slate-600 grayscale opacity-80"
+                              className="w-12 h-12 rounded-full border-2 border-border grayscale opacity-80"
                             />
                          ) : (
-                            <div className="w-12 h-12 rounded-full bg-slate-700 flex items-center justify-center">
-                               <UserCircleIcon className="w-8 h-8 text-slate-500" />
+                            <div className="w-12 h-12 rounded-full bg-surface-hover flex items-center justify-center">
+                               <UserCircleIcon className="w-8 h-8 text-text-muted" />
                             </div>
                          )}
                          <div>
-                            <h3 className="font-bold text-slate-300">{runnerUp.displayName}</h3>
-                            <p className="text-xs font-mono text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded inline-block mt-1">
+                            <p className="font-bold text-text">{runnerUp.displayName}</p>
+                            <p className="text-xs font-mono text-text-muted bg-surface-hover px-1.5 py-0.5 rounded inline-block mt-1">
                                {runnerUp.wins}-{runnerUp.losses} • {runnerUp.pointsFor?.toFixed(1)} PTS
                             </p>
                          </div>
                       </div>
 
                       <div className="mt-auto">
-                        <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-bold text-slate-500 mb-2">
+                        <div className="flex items-center justify-between text-xs uppercase tracking-wider font-bold text-text-muted mb-2">
                            <span>Comparativo de Pontos</span>
-                           <span className={pointDiff >= 0 ? 'text-amber-500' : 'text-slate-400'}>
+                           <span className={pointDiff >= 0 ? 'text-gold' : 'text-text-muted'}>
                               {pointDiff > 0 ? '+' : ''}{pointDiff.toFixed(1)}
                            </span>
                         </div>
                         
                         <div className="space-y-2">
                            {/* Champion Bar */}
-                           <div className="h-1.5 w-full bg-slate-700/50 rounded-full overflow-hidden">
-                              <div className="h-full bg-amber-500" style={{ width: `${champBarWidth}%` }}></div>
+                           <div className="h-1.5 w-full bg-surface-hover rounded-full overflow-hidden">
+                              <div className="h-full bg-gold" style={{ width: `${champBarWidth}%` }}></div>
                            </div>
                            {/* Runner Up Bar */}
-                           <div className="h-1.5 w-full bg-slate-700/50 rounded-full overflow-hidden">
-                              <div className="h-full bg-slate-500" style={{ width: `${runnerUpBarWidth}%` }}></div>
+                           <div className="h-1.5 w-full bg-surface-hover rounded-full overflow-hidden">
+                              <div className="h-full bg-text-muted" style={{ width: `${runnerUpBarWidth}%` }}></div>
                            </div>
                         </div>
                       </div>
