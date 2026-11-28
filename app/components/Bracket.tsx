@@ -12,10 +12,10 @@ export default function Bracket({ bracket }: BracketProps) {
         {bracket.map((round, roundIndex) => (
           <div key={round.round} className="flex flex-col">
             <div className="mb-4 text-center">
-              <h3 className="text-sm font-bold text-text uppercase tracking-wider">
-                {round.round === bracket.length ? 'Finals' : `Round ${round.round}`}
+              <h3 className="text-sm font-bold text-text">
+                {round.round === bracket.length ? 'Finais' : `Rodada ${round.round}`}
               </h3>
-              <p className="text-xs text-text-muted">Week {round.week}</p>
+              <p className="text-xs text-text-muted">Semana {round.week}</p>
             </div>
             
             <div className="flex flex-col justify-around flex-grow gap-4">
@@ -49,14 +49,14 @@ function BracketMatchCard({ match }: { match: BracketMatch }) {
     const isTBD = team.rosterId === 0;
 
     return (
-      <div className={`flex items-center justify-between p-2 ${isWinner ? 'bg-accent/10' : ''} ${isLoser ? 'opacity-80' : ''}`}>
+      <div className={`flex items-center justify-between p-2 ${isWinner ? 'bg-accent/10' : ''} ${isLoser ? 'text-text-muted' : ''}`}>
         <div className="flex items-center gap-2 overflow-hidden">
           {team.avatarUrl ? (
              <div className="relative h-6 w-6 rounded-full overflow-hidden flex-shrink-0 bg-surface-hover">
-                <Image src={team.avatarUrl} alt={team.displayName} fill className="object-cover" />
+                <Image src={team.avatarUrl} alt="" fill className="object-cover" />
              </div>
           ) : (
-            <div className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold text-white ${isTBD ? 'bg-gray-600' : 'bg-gradient-to-br from-blue-500 to-purple-600'}`}>
+            <div className="h-6 w-6 shrink-0 rounded-full bg-surface-hover flex items-center justify-center text-xs font-bold text-text-muted" aria-hidden="true">
               {isTBD ? '?' : team.displayName.substring(0, 1)}
             </div>
           )}
@@ -66,13 +66,13 @@ function BracketMatchCard({ match }: { match: BracketMatch }) {
                 {team.displayName}
              </span>
              {team.rank > 0 && team.rank < 99 && (
-                 <span className="text-[10px] text-text-muted">#{team.rank}</span>
+                 <span className="text-xs text-text-muted">#{team.rank}</span>
              )}
           </div>
         </div>
         
         <div className="flex flex-col items-end ml-2">
-           <span className={`text-xs font-bold ${isWinner ? 'text-accent' : 'text-text'}`}>
+           <span className={`text-xs font-bold ${isWinner ? 'text-accent-text' : 'text-text'}`}>
              {team.pointsFor.toFixed(2)}
            </span>
         </div>
@@ -83,16 +83,16 @@ function BracketMatchCard({ match }: { match: BracketMatch }) {
   return (
     <div className="flex flex-col gap-1">
         {match.title && (
-            <div className={`text-[10px] uppercase font-bold tracking-wider mb-0.5 text-center ${
-                match.title.includes('Final') ? 'text-amber-400' : 
-                match.title.includes('3rd') ? 'text-orange-400' :
+            <div className={`text-xs font-semibold mb-0.5 text-center ${
+                match.title === 'Final' ? 'text-gold' :
+                match.title.startsWith('3º') ? 'text-bronze' :
                 'text-text-muted'
             }`}>
                 {match.title}
             </div>
         )}
         <div className={`w-64 bg-surface rounded-md border shadow-sm overflow-hidden flex flex-col z-10 ${
-            match.title?.includes('Final') ? 'border-amber-500/50 ring-1 ring-amber-500/20' : 'border-border'
+            match.title === 'Final' ? 'border-gold' : 'border-border'
         }`}>
            {getTeamDisplay(match.home)}
            <div className="h-px bg-border w-full"></div>

@@ -33,6 +33,7 @@ export type MatchupView = {
   rule: string;
   pairs: Pair[];
   bracket?: BracketRound[];
+  generatedAt?: string; // ISO; quando a API montou esta resposta (pode vir de cache)
 };
 
 /**

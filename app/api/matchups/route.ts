@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { pairTopXvsTopX, pairDynasty, isValidWeekForLeague, getMatchupRule, MatchupView, BracketRound, BracketMatch } from '@/lib/matchups';
-import { Team, getCacheConfig, isInSeason, fetchWinnersBracket, fetchLeagueData, fetchMatchups, SleeperMatchup } from '@/lib/sleeper';
+import { pairTopXvsTopX, pairDynasty, isValidWeekForLeague, getMatchupRule, MatchupView, BracketRound, BracketMatch, MatchStatus } from '@/lib/matchups';
+import { isWeekClosed, matchStatus } from '@/lib/matchStatus';
+import { Team, getCacheConfig, isInSeason, fetchWinnersBracket, fetchLeagueData, fetchMatchups, fetchNFLState, SleeperMatchup } from '@/lib/sleeper';
 
 // Forçar rota dinâmica para evitar problemas de renderização estática
 export const dynamic = 'force-dynamic';
@@ -33,6 +34,19 @@ function createPlaceholderTeam(rosterId: number | null, source?: { w?: number; l
     pointsAgainst: 0,
     ppts: 0
   };
+}
+
+
+/** Busca o estado da NFL e devolve o status de um confronto a partir de "tem pontos?" */
+async function resolveStatus(leagueId: string, week: number): Promise<(hasPoints: boolean) => MatchStatus> {
+  try {
+    const [{ league }, nfl] = await Promise.all([fetchLeagueData(leagueId), fetchNFLState()]);
+    const closed = isWeekClosed(week, nfl, league?.season);
+    return (hasPoints) => matchStatus(hasPoints, closed);
+  } catch {
+    // shortcut: sem o estado da NFL não dá para saber se a semana fechou; assume final como antes
+    return (hasPoints) => (hasPoints ? 'final' : 'scheduled');
+  }
 }
 
 /**
@@ -128,6 +142,7 @@ export async function GET(request: NextRequest) {
     let pairs: any[] = [];
     let bracket: BracketRound[] | undefined;
     const rule = getMatchupRule(leagueType, week);
+    const statusOf = await resolveStatus(leagueId, week);
 
     try {
       const isPlayoffs = rule === 'dynasty-playoffs' || rule === 'playoffs';
@@ -216,23 +231,23 @@ export async function GET(request: NextRequest) {
                     // Index 0: Final
                     // Index 1: 3rd Place
                     if (sortedMatches[0]) {
-                        sortedMatches[0].title = '🏆 Final';
+                        sortedMatches[0].title = 'Final';
                         filteredMatches.push(sortedMatches[0]);
                     }
                     if (sortedMatches[1]) {
                         // Só mostra 3rd place se existir e for relevante
-                        sortedMatches[1].title = '🥉 3rd Place';
+                        sortedMatches[1].title = '3º lugar';
                         filteredMatches.push(sortedMatches[1]);
                     }
                 } else if (r === totalRounds - 1) {
                     // Semis
                     // Index 0 e 1: Semi-Finals
                     if (sortedMatches[0]) {
-                        sortedMatches[0].title = 'Semi-Final';
+                        sortedMatches[0].title = 'Semifinal';
                         filteredMatches.push(sortedMatches[0]);
                     }
                     if (sortedMatches[1]) {
-                        sortedMatches[1].title = 'Semi-Final';
+                        sortedMatches[1].title = 'Semifinal';
                         filteredMatches.push(sortedMatches[1]);
                     }
                     // Ignora index > 1 (consolação)
@@ -240,7 +255,7 @@ export async function GET(request: NextRequest) {
                     // Quartas (Round 1) ou anteriores
                     // Mantém todos, pois geralmente todos são relevantes para o bracket inicial
                     sortedMatches.forEach(m => {
-                        m.title = 'Quarter-Final';
+                        m.title = 'Quartas de final';
                         filteredMatches.push(m);
                     });
                 }
@@ -306,10 +321,7 @@ export async function GET(request: NextRequest) {
                    const home = { ...t1, pointsFor: m1.points };
                    const away = { ...t2, pointsFor: m2.points };
                    
-                   let s: 'scheduled' | 'in_progress' | 'final' = 'scheduled';
-                   if (home.pointsFor > 0 || away.pointsFor > 0) s = 'final';
-                   
-                   return { home, away, status: s };
+                   return { home, away, status: statusOf(home.pointsFor > 0 || away.pointsFor > 0) };
                  }).filter((p): p is { home: Team, away: Team, status: string } => p !== null);
              }
              return [];
@@ -329,7 +341,7 @@ export async function GET(request: NextRequest) {
                     pairs = customPairs.map(pair => ({
                         home: { ...pair.home, pointsFor: pMap.get(pair.home.rosterId) || 0 },
                         away: { ...pair.away, pointsFor: pMap.get(pair.away.rosterId) || 0 },
-                        status: (pMap.get(pair.home.rosterId) || 0) > 0 ? 'final' : 'scheduled'
+                        status: statusOf((pMap.get(pair.home.rosterId) || 0) > 0 || (pMap.get(pair.away.rosterId) || 0) > 0)
                     }));
                 } else {
                     pairs = customPairs.map(pair => ({ ...pair, status: 'scheduled' }));
@@ -351,7 +363,7 @@ export async function GET(request: NextRequest) {
                         pairs = customPairs.map(pair => ({
                             home: { ...pair.home, pointsFor: pMap.get(pair.home.rosterId) || 0 },
                             away: { ...pair.away, pointsFor: pMap.get(pair.away.rosterId) || 0 },
-                            status: (pMap.get(pair.home.rosterId) || 0) > 0 ? 'final' : 'scheduled'
+                            status: statusOf((pMap.get(pair.home.rosterId) || 0) > 0 || (pMap.get(pair.away.rosterId) || 0) > 0)
                         }));
                      } else {
                         pairs = customPairs.map(pair => ({ ...pair, status: 'scheduled' }));
@@ -382,7 +394,8 @@ export async function GET(request: NextRequest) {
       week: week,
       rule,
       pairs,
-      bracket
+      bracket,
+      generatedAt: new Date().toISOString()
     };
 
     const maxAge = isInSeason() ? 30 : 180;
@@ -393,7 +406,7 @@ export async function GET(request: NextRequest) {
         'X-Cache-Status': 'MISS',
         'X-Cache-TTL': cacheConfig.matchupsTTL.toString(),
         'X-In-Season': isInSeason().toString(),
-        'X-Leage-Type': leagueType,
+        'X-League-Type': leagueType,
         'X-Week': week.toString()
       }
     });
