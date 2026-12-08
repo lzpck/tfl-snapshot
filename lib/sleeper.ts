@@ -217,7 +217,7 @@ function isInSeason(): boolean {
 function getCacheConfig(): CacheConfig {
   if (isInSeason()) {
     return {
-      standingsTTL: 60,      // 1 minuto durante a temporada
+      standingsTTL: 15,      // 15s durante a temporada
       matchupsTTL: 60        // 1 minuto durante a temporada
     };
   } else {
@@ -247,7 +247,7 @@ export async function fetchJSON<T>(
         headers: {
           'User-Agent': 'TFLSnapshot/1.0'
         },
-        next: { revalidate }
+        cache: 'no-store' // o TTL já é do MemoryCache; o Data Cache do Next serve dado velho
       });
       
       if (!response.ok) {
@@ -266,7 +266,7 @@ export async function fetchJSON<T>(
     headers: {
       'User-Agent': 'TFLSnapshot/1.0'
     },
-    next: { revalidate: 60 }
+    cache: 'no-store'
   });
   
   if (!response.ok) {
@@ -374,7 +374,7 @@ export async function fetchLeagueData(leagueId: string, useCache = true) {
         for (const ownerId of unmatchedOwners) {
           try {
             const orphanUser = await fetchJSON<SleeperUser>(`${baseUrl}/user/${ownerId}`, {
-              revalidate: useCache ? cacheConfig.standingsTTL : 0,
+              revalidate: useCache ? 300 : 0, // perfil de usuário muda raramente
               cacheKey: `user-${ownerId}`
             });
             if (orphanUser && orphanUser.user_id) {

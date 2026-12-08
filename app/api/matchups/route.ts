@@ -398,12 +398,9 @@ export async function GET(request: NextRequest) {
       generatedAt: new Date().toISOString()
     };
 
-    const maxAge = isInSeason() ? 30 : 180;
-    
     return NextResponse.json(matchupView, {
       headers: {
-        'Cache-Control': `public, max-age=${maxAge}, s-maxage=${cacheConfig.matchupsTTL}`,
-        'X-Cache-Status': 'MISS',
+        'Cache-Control': 'no-store',
         'X-Cache-TTL': cacheConfig.matchupsTTL.toString(),
         'X-In-Season': isInSeason().toString(),
         'X-League-Type': leagueType,

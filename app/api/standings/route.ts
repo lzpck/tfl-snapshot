@@ -89,12 +89,10 @@ export async function GET(request: NextRequest) {
     
     // Adicionar headers de cache para o navegador
     const cacheConfig = getCacheConfig();
-    const maxAge = isInSeason() ? 30 : 180; // 30s em temporada, 3min fora
     
     return NextResponse.json(response, {
       headers: {
-        'Cache-Control': `public, max-age=${maxAge}, s-maxage=${cacheConfig.standingsTTL}`,
-        'X-Cache-Status': 'MISS',
+        'Cache-Control': 'no-store',
         'X-Cache-TTL': cacheConfig.standingsTTL.toString(),
         'X-In-Season': isInSeason().toString(),
         'X-Sort-Type': sortType // Adicionar header para debug
