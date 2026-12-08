@@ -665,6 +665,20 @@ export async function fetchTradedPicks(draftId: string, useCache = true): Promis
   }
 }
 
+// Picks trocadas no nível da liga (existem antes de o Sleeper criar o draft da próxima temporada)
+export async function fetchLeagueTradedPicks(leagueId: string, season: string): Promise<SleeperTradedPick[]> {
+  try {
+    const picks = await fetchJSON<SleeperTradedPick[]>(
+      `https://api.sleeper.app/v1/league/${leagueId}/traded_picks`,
+      { revalidate: 60, cacheKey: `league-traded-picks-${leagueId}` }
+    );
+    return (picks || []).filter(p => p.season === season);
+  } catch (error) {
+    console.error(`Erro ao buscar traded picks da liga ${leagueId}:`, error);
+    return [];
+  }
+}
+
 // Busca recursivamente o histórico de ligas anteriores
 export async function fetchLeagueHistory(currentLeagueId: string): Promise<Record<string, string>> {
   const history: Record<string, string> = {};

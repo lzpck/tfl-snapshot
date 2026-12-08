@@ -100,7 +100,7 @@ export default function Home() {
                 >
                   <span className="font-medium flex items-center gap-2">
                     <ListBulletIcon className="w-4 h-4" />
-                    Ver Draft Order {new Date().getFullYear()}
+                    Ver Draft Order
                   </span>
                 </Link>
               )}

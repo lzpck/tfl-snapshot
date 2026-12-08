@@ -3,6 +3,17 @@
 import { SleeperDraft, SleeperTradedPick, Team, SleeperBracketMatch } from '@/lib/sleeper';
 import Image from 'next/image';
 import { useMemo } from 'react';
+import { computeDraftOrder, type Phase } from '@/lib/draftOrder';
+
+const PHASE_LABEL: Partial<Record<Phase, string>> = {
+  alive: 'Em disputa nos playoffs',
+  qf: 'Eliminado nas quartas',
+  sf: 'Eliminado na semifinal',
+  runnerUp: 'Vice-campeão',
+  champion: 'Campeão',
+};
+
+const pick = (n: number) => `1.${String(n).padStart(2, '0')}`;
 
 interface DraftOrderListProps {
   draft: SleeperDraft;
@@ -12,133 +23,17 @@ interface DraftOrderListProps {
 }
 
 export function DraftOrderList({ draft, tradedPicks, teams, winnersBracket }: DraftOrderListProps) {
-  // Sorting Logic
-  // 1. Identify Playoff Teams (from winnersBracket)
-  // 2. Sort Non-Playoff Teams by Record (Worst -> Best)
-  // 3. Sort Playoff Teams by Finish (implied by Record or Bracket logic? User implies "taking playoffs into account" means they draft LAST).
-  // 4. Override 'lzpck' to 1st pick.
-
-  const sortedSlots = useMemo(() => {
-    // If draft_order is explicitly set in API, verify if we should use it.
-    // However, user specifically asked for "classificação dessa temporada" with considerations.
-    // Often pre-draft order in Sleeper is alphabetical until randomized or set. 
-    // We will prefer our calculated order unless the draft is already 'drafting'.
+  // Se o draft já começou, a API define a ordem; antes disso calculamos pela campanha + playoffs.
+  const slots = useMemo(() => {
     if (draft.status === 'drafting' && draft.draft_order) {
-       const orderMap = draft.draft_order;
-       return [...teams].sort((a, b) => (orderMap[a.ownerId] ?? 999) - (orderMap[b.ownerId] ?? 999));
+      const orderMap = draft.draft_order;
+      return [...teams]
+        .sort((a, b) => (orderMap[a.ownerId] ?? 999) - (orderMap[b.ownerId] ?? 999))
+        .map((team, i) => ({ team, phase: undefined, first: i + 1, last: i + 1 }));
     }
-
-    // Identify Playoff Teams & Buckets
-    let championId: number | null = null;
-    let runnerUpId: number | null = null;
-    const semiFinalLosers: number[] = [];
-    const quarterFinalLosers: number[] = [];
-    
-    // Determine number of rounds to infer structure
-    const maxRound = winnersBracket.length > 0 ? Math.max(...winnersBracket.map(m => m.r)) : 0;
-    
-    if (winnersBracket.length > 0) {
-        // 1. Champion & Runner Up (Finals - Max Round, p=1 or undefined)
-        const finalsMatch = winnersBracket.find(m => m.r === maxRound && (!m.p || m.p === 1));
-        if (finalsMatch) {
-            championId = finalsMatch.w;
-            runnerUpId = finalsMatch.l;
-        }
-
-        // 2. Semi-Final Losers (Losers of Round: MaxRound - 1)
-        // Ignoring 3rd place match results as requested.
-        const sfRound = maxRound - 1;
-        if (sfRound > 0) {
-            winnersBracket.filter(m => m.r === sfRound).forEach(m => {
-                if (m.l) semiFinalLosers.push(m.l);
-            });
-        }
-
-        // 3. Quarter-Final Losers (Losers of Round: MaxRound - 2)
-        const qfRound = maxRound - 2;
-        if (qfRound > 0) {
-            winnersBracket.filter(m => m.r === qfRound).forEach(m => {
-                if (m.l) quarterFinalLosers.push(m.l);
-            });
-        }
-    }
-
-    const playoffRosterIds = new Set<number>();
-    winnersBracket.forEach(m => {
-        if (m.t1) playoffRosterIds.add(m.t1);
-        if (m.t2) playoffRosterIds.add(m.t2);
-    });
-
-    // Buckets for sorting
-    const nonPlayoffTeams: Team[] = [];
-    const qfLoserTeams: Team[] = [];
-    const sfLoserTeams: Team[] = [];
-    
-    // Will hold RunnerUp then Champion separately
-
-    teams.forEach(t => {
-        if (playoffRosterIds.has(t.rosterId)) {
-            if (t.rosterId === championId) {
-                // Determine order later
-            } else if (t.rosterId === runnerUpId) {
-                // Determine order later
-            } else if (quarterFinalLosers.includes(t.rosterId)) {
-                qfLoserTeams.push(t);
-            } else if (semiFinalLosers.includes(t.rosterId)) {
-                sfLoserTeams.push(t);
-            } else {
-                // Edge case: Treat as SF loser level if undefined
-                 sfLoserTeams.push(t);
-            }
-        } else {
-            nonPlayoffTeams.push(t);
-        }
-    });
-
-    // Helper Sort: Record (Wins ASC, PF ASC)
-    const recordSort = (a: Team, b: Team) => {
-        if (a.wins !== b.wins) return a.wins - b.wins;
-        return a.pointsFor - b.pointsFor;
-    };
-
-    nonPlayoffTeams.sort(recordSort);
-    qfLoserTeams.sort(recordSort);
-    sfLoserTeams.sort(recordSort);
-
-    // Final Order Construction
-    const baseOrder = [...nonPlayoffTeams, ...qfLoserTeams, ...sfLoserTeams];
-    
-    // Add Runner Up (2nd Last)
-    if (runnerUpId) {
-        const runnerUp = teams.find(t => t.rosterId === runnerUpId);
-        if (runnerUp) baseOrder.push(runnerUp);
-    }
-    
-    // Add Champion (Last)
-    if (championId) {
-        const champion = teams.find(t => t.rosterId === championId);
-        if (champion) baseOrder.push(champion);
-    }
-    
-    // Allow mutating for splice logic
-    const finalOrder = [...baseOrder];
-
-    // --- OVERRIDE LOGIC ---
-    // User Request: "lzpck é o 1st pick devido a ter vencido um confronto direto"
-    const lzpckIndex = finalOrder.findIndex(t => 
-        t.displayName.toLowerCase().includes('lzpck') || 
-        t.ownerId === 'lzpck' 
-    );
-
-    if (lzpckIndex > -1) {
-        const [lzpckTeam] = finalOrder.splice(lzpckIndex, 1);
-        finalOrder.unshift(lzpckTeam);
-    }
-    
-    return finalOrder;
-
+    return computeDraftOrder(teams, winnersBracket);
   }, [teams, draft.draft_order, draft.status, winnersBracket]);
-  
+
   // Create lookup map for teams
   const teamMap = useMemo(() => {
     return teams.reduce((acc, team) => {
@@ -149,16 +44,6 @@ export function DraftOrderList({ draft, tradedPicks, teams, winnersBracket }: Dr
 
   // Function to find current owner of Round 1 pick for a given slot
   const getRound1Owner = (originalRosterId: number) => {
-    // --- MANUAL TRADE OVERRIDES ---
-    // User Request: "DiegoGuedes19 possui a pick do Casalmir"
-    const casalmirBox = teams.find(t => t.displayName.toLowerCase().includes('casalmir'));
-    const diegoBox = teams.find(t => t.displayName.toLowerCase().includes('diegoguedes19'));
-
-    if (casalmirBox && diegoBox && originalRosterId === casalmirBox.rosterId) {
-        return diegoBox;
-    }
-    // ------------------------------
-
     const trade = tradedPicks.find(p => p.round === 1 && p.roster_id === originalRosterId);
     if (trade) {
       return teamMap[trade.owner_id] || teamMap[originalRosterId];
@@ -172,6 +57,7 @@ export function DraftOrderList({ draft, tradedPicks, teams, winnersBracket }: Dr
         <h2 className="text-xl font-bold text-text text-center">
             {draft.season} Draft Order (Round 1)
         </h2>
+        <p className="text-xs text-text-muted text-center mt-1">Baseado na campanha de {Number(draft.season) - 1} · atualiza conforme os playoffs avançam</p>
       </div>
 
       <div className="overflow-x-auto">
@@ -186,8 +72,8 @@ export function DraftOrderList({ draft, tradedPicks, teams, winnersBracket }: Dr
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {sortedSlots.map((originalTeam, idx) => {
-               const pickNumber = idx + 1;
+            {slots.map(({ team: originalTeam, phase, first, last }) => {
+               const label = phase && PHASE_LABEL[phase];
                const currentOwner = getRound1Owner(originalTeam.rosterId);
                const isTraded = currentOwner && currentOwner.rosterId !== originalTeam.rosterId;
                
@@ -196,7 +82,7 @@ export function DraftOrderList({ draft, tradedPicks, teams, winnersBracket }: Dr
                return (
                  <tr key={originalTeam.rosterId} className="hover:bg-surface-hover transition-colors">
                    <td className="px-4 py-3 text-center font-bold text-text-muted">
-                      1.{pickNumber.toString().padStart(2, '0')}
+                      {first === last ? pick(first) : `${pick(first)}–${pick(last)}`}
                    </td>
                    <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
@@ -216,6 +102,7 @@ export function DraftOrderList({ draft, tradedPicks, teams, winnersBracket }: Dr
                             <span className="font-semibold text-text text-base">
                                {currentOwner.displayName}
                             </span>
+                            {label && <span className="text-xs text-text-muted">{label}</span>}
                             {isTraded && (
                                 <span className="text-xs text-amber-500 font-medium flex items-center gap-1">
                                    via {originalTeam.displayName}
@@ -246,7 +133,7 @@ export function DraftOrderList({ draft, tradedPicks, teams, winnersBracket }: Dr
       </div>
       
       <div className="bg-surface-hover/30 px-4 py-3 text-xs text-text-muted text-center border-t border-border">
-         * Ordem: Recorde (Não Playoff) &rarr; Eliminados QF &rarr; Eliminados Semi &rarr; Finais. &quot;lzpck&quot; é o 1.01 devido a ter vencido o confronto direto contra o homemfutebol.
+         * Ordem: Recorde (fora dos playoffs) &rarr; Eliminados QF &rarr; Eliminados Semi &rarr; Finais. Desempate nos playoffs: Max PF.
       </div>
     </div>
   );

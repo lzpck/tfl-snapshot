@@ -1,5 +1,5 @@
 // SleeperDraft removido dos imports pois não é usado explicitamente aqui (inferido)
-import { fetchDrafts, fetchTradedPicks, fetchLeagueData, mapSleeperDataToTeams, fetchWinnersBracket } from '@/lib/sleeper';
+import { fetchDrafts, fetchTradedPicks, fetchLeagueTradedPicks, fetchLeagueData, mapSleeperDataToTeams, fetchWinnersBracket } from '@/lib/sleeper';
 import { DraftOrderList } from '@/components/DraftOrderList';
 import Link from 'next/link';
 
@@ -133,14 +133,10 @@ export default async function DraftPage(props: { params: Promise<{ leagueId: str
      };
   }
 
-  // Se for um draft real, busca traded picks. Se for virtual, não tem (ou teria que buscar traded picks da liga em geral, mas Sleeper anexa trades ao draft_id).
-  // Infelizmente sem um draft_id real, traded_picks da API de draft não funcionam.
-  // Porem, podemos tentar buscar picks trocadas via API de transações se fosse necessário, mas é complexo.
-  // Vamos assumir array vazio para draft virtual por enquanto, ou tentar usar o ID do draft anterior se as trades rolaram lá (arriscado).
-  // Nota: Sleeper migra traded picks para o novo draft quando ele é criado. Antes disso, elas "existem" no limbo da liga.
+  // Draft virtual (ainda não criado no Sleeper): usa as trocas da liga para a temporada do draft.
   const tradedPicks = relevantDraft.draft_id !== 'virtual-draft' 
       ? await fetchTradedPicks(relevantDraft.draft_id) 
-      : [];
+      : await fetchLeagueTradedPicks(leagueId, relevantDraft.season);
 
   return (
      <div className="container mx-auto px-4 py-8">
